@@ -1,0 +1,28 @@
+# — never commit these —
+# ROM: copyrighted asset, private
+ROM/
+rom/
+
+# private sibling repos / dependencies (see plan/10)
+sm64/
+decomp-archive/
+neuro-sdk/
+
+# throwaway
+dev/_scratch/
+
+# build outputs
+build/
+*.so
+*.dll
+*.o
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# os
+.DS_Store
+Thumbs.db

@@ -1,0 +1,36 @@
+# evil-vs-neuro-64
+
+Neuro vs Evil, playing Super Mario 64 — a turn-based bridge between the [Neuro-sama](https://github.com/vedal987/neuro-game-sdk) game API and a native SM64 PC port.
+
+**This repo contains only OUR own code and planning docs.** The game engine and SDK are private sibling dependencies (see `plan/10-repo-layout-and-delivery.md`):
+
+| Piece | Where | Role |
+|---|---|---|
+| This repo | — | plans, notes, our modules (bridge, schema, recorder, context), patches, build scripts |
+| `sm64/` (sibling) | Gumbo64/sm64-AI, pinned commit in `engine-commit.txt` | base engine (sm64ex-coop + Python AI env); **private**, our edits live here only as applied patches |
+| `ROM/` (sibling) | user-supplied `Super Mario 64 (USA).z64` | one-time asset extraction; **never committed, never shipped** |
+| `neuro-sdk/` (sibling) | Neuro-sama API + SDKs | reference only |
+| `decomp-archive/` (sibling) | n64decomp/sm64 | behavior-source reference; redundant with engine |
+
+## Roles
+
+The two playable systems are the **protagonist** and **antagonist** roles (Neuro/Evil, assignment configurable per session). **Coin economies are per-role and separate** — never merged. Details: `plan/09` "Roles & coin separation".
+
+## Quick start (WSL2)
+
+```bash
+# 1. build the engine (see ~/sm64) once:
+cd ~/sm64/env && make -j12 MAX_PLAYERS=20
+
+# 2. apply OUR patches to the engine (after any fresh clone of it):
+ENGINE=~/sm64 ./scripts/build.sh
+
+# 3. run
+cd ~/sm64/env && xvfb-run -a -s '-screen 0 640x480x24' python <script>
+```
+
+See `plan/09` for build/smoke/determinism details and `ai-notes.md` for pitfalls.
+
+## License
+
+Only the original code in this repo is ours. Engine = GPL-2.0 (sm64ex-coop) + "all rights reserved" upstream changes (Gumbo64/sm64-AI); ROM is Nintendo's. **This project does not redistribute the engine or the ROM.**

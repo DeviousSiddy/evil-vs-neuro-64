@@ -1,0 +1,7 @@
+# Placeholder — license for OUR OWN new code in this repo only.
+
+Decision (2026-08-12): internal tooling; open-source only our own new code.
+Engine (Gumbo64/sm64-AI / sm64ex-coop) is GPL-2.0 + upstream "all rights reserved"; the ROM is Nintendo's.
+None of that is in this repo.
+
+TODO: pick a license for our code (MIT/BSD/Apache are safe defaults).

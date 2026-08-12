@@ -1,0 +1,107 @@
+# Plan 07 — Phase 0: Preparation & Baseline (game, data capture, debug/log, context flow)
+
+**Status: IN PROGRESS — Spike 0 PASSED 2026-08-12 (base built + smoke + determinism verified on Gumbo64/sm64-AI). Deliverables 1 (partial) + 3 (schema) are the active work.**
+
+## Purpose
+
+Get a **runnable base game** and the **data/observability foundation** in place *before* V1 systems are built, so that:
+1. We can do **baseline assessments** (a control group for later sims and AI evals).
+2. **Data capture** (intent-tagged segments) is configured and proven.
+3. **Debug + log flow** exists so problems during V1/V2 work are replayable and diagnosable.
+4. The **context flow** — turning the store (intent, environment-condition, actions) into readable decision context for the twins — is designed and demoed on real data.
+
+Phase 0 deliberately builds **no** V1 modifier/possession systems and no V2 control systems.
+
+## Prerequisite decision: runtime
+
+Phase 0 requires the game to run, which forced the `00-foundation.md` decision. **DECIDED: Option B — SM64 PC port, built/run in WSL2** (exact-input recording/replay, direct struct access, headless sims; "save states" solved via deterministic level-reload + input-prefix replay — see `00-foundation.md`). **Port base now CHOSEN: `Gumbo64/sm64-AI`** (build + smoke + determinism spike passed — see `plan/09`). Built with the normal GL backend; run headless via `xvfb-run` (`HEADLESS=1` is broken in this fork).
+
+## Deliverable 1 — Runnable base game
+
+- [x] PC-port fork of `evil-vs-neuro-64` built and runnable in WSL2 — **base = Gumbo64/sm64-AI** (`~/sm64/env`, `make -j12 MAX_PLAYERS=20` → `build/us_pc/sm64` ELF shared object, dlopen-able). Human play via WSLg window; sims via `xvfb-run` + normal GL build (audio falls back to `audio_null`).
+- [ ] Launch/quit/save workflow documented (how to start a level, exit cleanly, restore state).
+- [x] **Determinism check:** same input stream + same seed → identical state trajectory? **YES — bit-identical pixels + physics** from a clean `reset(random_moves=0)` (two fresh processes verified). The default `reset()` does 10 random warmup moves → variance only in a 6×6 cosmetic HUD glyph; physics identical regardless. Sims/comparisons are valid using `random_moves=0`.
+- [ ] Note the "stock baseline": unmodified behaviors, no twin systems.
+
+## Deliverable 2 — Baseline assessments
+
+- [ ] **Human reference runs:** a few recorded playthroughs of the test level (recommend Bob-omb Battlefield). Metrics: clear time, deaths, HP lost (by cause), coins collected.
+- [ ] **Technical envelope:** CPU/RAM/VRAM usage; max parallel headless instances on the rig; frame pacing consistency.
+- [ ] These become the **control group** for `04-balancing-sims.md` and the AI-eval baselines in `05`.
+
+## Deliverable 3 — State extractor + logger (the shared one)
+
+The canonical state serializer, built once and consumed by three things (V1 bridge, sims, gameplay DB):
+
+- [ ] Define the **canonical state schema** (per-frame): player (pos/vel/action/health/coins), environment (surfaces, nearby enemies/objects), context (objective, camera). Version the schema.
+- [x] **Field set (Spike 0):** starting from sm64-AI's `GAME_STATE_STRUCT` (pixels, pos/vel, health, heightAboveGround, deathNotice, partner), extended with **coins, nearest enemies, Mario action, level/area/act** — all read from engine structs (`gMarioState`, `gObjectLists`, `gCurrLevelNum/gCurrAreaIndex/gCurrActNum`). **VERIFIED 2026-08-12** in Bob-omb Battlefield (nearest-hostile list correct: goombas `INTERACT_BOUNCE_TOP`, koopa `INTERACT_KOOPA`). Still to add: camera, telemetry events.
+- [x] **Roles decision (user, 2026-08-12):** the two playable systems are the **protagonist** and the **antagonist** roles, and their **coin economies are separate** (per-role coin pool, never merged into one global counter). Each system owns its MarioState, so per-player `numCoins` enforces the split at the source.
+- [ ] Implement as a single C-side module + a thin serializer; same code path feeds state text (bridge), telemetry (sims), and DB rows.
+- [ ] Export contract: JSON (for the bridge/Neuro) and compact binary/columnar (for the DB) from one source.
+
+## Deliverable 4 — Recorder & capture workflow (Phase 1 of Plan 05)
+
+- [ ] Demo-recorder backbone (`enhancements/record_demo.patch`) wired so a session logs: input stream + per-frame state + environment.
+- [ ] **Intent-tag workflow:** write intent (`jump_on(goomba_1)`) → record → classify/confirm → store as segment in SQLite.
+- [ ] **Condition fingerprinting** computed per segment start (relative position/distance, action state, target type/state, locality) so cells can be matched later.
+- [ ] **Ollama-assisted labeling** hook (optional, confirmed-by-human): propose label from raw recording.
+
+## Deliverable 5 — Debug + log flow
+
+- [ ] **Structured logging:** levels, JSON-lines, session/run correlation IDs, file + console sinks, rotation.
+- [ ] **Telemetry events** (first version): damage taken/dealt, spawns, deaths, segment boundaries, intent issued, KPI scored — written to the DB as an event stream.
+- [ ] **Replayability:** input stream + state logs so any session can be deterministically replayed (bugs = reproducible).
+- [ ] **Failure capture:** on crash/hang, dump last N frames of state+input for diagnosis.
+- [ ] **Debug overlays (dev-only):** positions, active states, modifier list (V1 later), and a live preview of what the context text will be.
+
+## Deliverable 6 — Context flow (decision-support for the twins)
+
+The thing you described: use the store to **write up context** the twins read before choosing. Two inputs, one output:
+
+```
+Live state (extractor)   ──┐
+                           ├─► Context generator ──► context TEXT for Neuro/Evil
+Store history             ──┘    (facts + templates + optional LLM polish)
+   (intent, environment-condition, actions)
+```
+
+- **Facts from live state:** Mario HP/coins/pos, threats, economy pool (V1), current objective, available actions (this is the "what can I do right now" block).
+- **Facts from the store (the informed part):** for the current environment fingerprint, query history —
+  - Enemy-master twin (V1): "`furious_march` on Goombas under similar conditions averaged 0.07 dmg/coin; `razor_spikes` 0.15 dmg/coin." → spend advice.
+  - Hero twin (V2): "`move_to(star)` succeeded in 4/5 similar starts; `jump_on` failed twice in this cell." → intent advice.
+- **Generator:** rules-based templating first (deterministic, cheap); **Ollama-assisted polish** is the upgrade path, still grounded on the facts — never let the LLM invent numbers.
+- **Deliverable at Phase 0:** generator + templates produce *sample* context from recorded baseline + store data, reviewed against the real game state for accuracy.
+
+## Suggested Phase 0 build order
+
+1. ~~Game build + run + headless mode (Deliverable 1)~~ — **DONE** (Spike 0, 2026-08-12): sm64-AI base built in WSL2, smoke-tested, determinism verified.
+2. **State extractor/schema + logger to SQLite (Deliverable 3) — ACTIVE:** extend `GAME_STATE_STRUCT` (coins / nearest enemies / Mario action / level / area / act), mirror in Python, smoke test.
+3. Determinism check + human baseline runs (Deliverables 1→2).
+4. Recorder + intent workflow (Deliverable 4).
+5. Log/event/debug flow (Deliverable 5) — rides on 2–4.
+6. Context generator + sample contexts (Deliverable 6).
+
+## Spike 0 results (2026-08-12) — full detail in `plan/09`
+
+- Base: **Gumbo64/sm64-AI** — build PASS, smoke PASS, determinism PASS (bit-identical with `random_moves=0`).
+- `HEADLESS=1` is broken in this fork → use GL build + `xvfb-run`.
+- Fixed upstream bug: `main_func` ABI (10th arg `char* configLanguage`) — Python now passes `b"English"`.
+- Env class is `SM64_ENV` (PettingZoo ParallelEnv API: `step({agent: action})`, no `last()`).
+- ROM used once for asset extraction, cached (`.assets-local.txt`); never read again after first build.
+- **State extension verified:** `GAME_STATE_STRUCT` + Python mirror extended with coins / Mario action / level+area+act / nearest-8 hostile objects (pos, behavior addr, interactType); smoke-tested in BOB. Enemies classified by interaction type (`INTERACT_BOUNCE_TOP`=stompable, `INTERACT_KOOPA`, `INTERACT_BOUNCE_TOP2`, etc.); behavior addresses are ASLR-relative → classify via module-offset or symbol lookup later.
+
+## Exit criteria for Phase 0
+
+- [ ] Game runs (window + headless) in WSL2; determinism question answered.
+- [ ] Human baseline metrics recorded for the test level.
+- [ ] Intent-tagged segments flow end-to-end into SQLite via the recorder.
+- [ ] Event/log/debug flow operational; a bug found later can be replayed from logs.
+- [ ] Context generator emits accurate sample contexts from live + store data.
+- [ ] `data/` layout on the rig + sync-to-TheBarracks (Plan 06) is live.
+
+## Open questions / decisions
+
+- [x] Confirm runtime = PC port in WSL2 (updates `00-foundation.md`). **CONFIRMED — base chosen: Gumbo64/sm64-AI.**
+- [ ] Test level for Phase 0: Bob-omb Battlefield? (dense enemy variety, good for capture breadth)
+- [ ] Log/DB retention defaults (size caps + rotation) so Phase 0 data doesn't balloon.
+- [ ] Context generator: rules-only for Phase 0, or include Ollama polish from the start?

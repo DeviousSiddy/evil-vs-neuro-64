@@ -1,0 +1,175 @@
+diff --git a/env/sm64_env.py b/env/sm64_env.py
+index 45b5802..9925fe2 100644
+--- a/env/sm64_env.py
++++ b/env/sm64_env.py
+@@ -35,6 +35,19 @@ class GAME_STATE_STRUCT(ctypes.Structure):
+         ("partner_vel_x",ctypes.c_float),
+         ("partner_vel_y",ctypes.c_float),
+         ("partner_vel_z",ctypes.c_float),
++
++        # evil-vs-neuro-64 additions (2026-08-12) — must match src/pc/gfx/gfx_pc.h
++        ("numCoins",ctypes.c_int),
++        ("action",ctypes.c_uint),
++        ("levelNum",ctypes.c_short),
++        ("areaIndex",ctypes.c_short),
++        ("actNum",ctypes.c_short),
++        ("enemyCount",ctypes.c_int),
++        ("enemyX",ctypes.c_float * 8),
++        ("enemyY",ctypes.c_float * 8),
++        ("enemyZ",ctypes.c_float * 8),
++        ("enemyBehavior",ctypes.c_size_t * 8),
++        ("enemyInteractType",ctypes.c_uint * 8),
+     ]
+ 
+ class INPUT_STRUCT(ctypes.Structure):
+@@ -126,8 +139,8 @@ class SM64_ENV(ParallelEnv):
+         self.dll.set_compass_targets.argtypes = [ (3 * ctypes.c_float)* self.MAX_PLAYERS]
+         self.dll.step_pixels.argtypes = [INPUT_STRUCT * self.MAX_PLAYERS , ctypes.c_int]
+         self.dll.step_pixels.restype = ctypes.POINTER(ctypes.POINTER(GAME_STATE_STRUCT))
+-        self.dll.main_func.argtypes = [ctypes.c_char_p,ctypes.c_char_p, ctypes.c_bool,ctypes.c_int,ctypes.c_bool,ctypes.c_bool,ctypes.c_int,ctypes.c_int, ctypes.c_bool]
+-        self.dll.main_func(dirpath.encode('utf-8'),dirpath.encode('utf-8'),self.MAKE_OTHER_PLAYERS_INVISIBLE,self.PLAYER_COLLISION_TYPE,self.HIDE_AND_SEEK_MODE, self.COMPASS_ENABLED,self.IMG_WIDTH,self.IMG_HEIGHT, self.TOP_DOWN_CAMERA)
++        self.dll.main_func.argtypes = [ctypes.c_char_p,ctypes.c_char_p, ctypes.c_bool,ctypes.c_int,ctypes.c_bool,ctypes.c_bool,ctypes.c_int,ctypes.c_int, ctypes.c_bool, ctypes.c_char_p]
++        self.dll.main_func(dirpath.encode('utf-8'),dirpath.encode('utf-8'),self.MAKE_OTHER_PLAYERS_INVISIBLE,self.PLAYER_COLLISION_TYPE,self.HIDE_AND_SEEK_MODE, self.COMPASS_ENABLED,self.IMG_WIDTH,self.IMG_HEIGHT, self.TOP_DOWN_CAMERA, b"English")
+         
+         self.init_with_max_players()
+         actions = {agent: self.action_space(agent).sample() for agent in self.agents}
+@@ -247,6 +260,20 @@ class SM64_ENV(ParallelEnv):
+                 "vel":(state.velX,state.velY,state.velZ),
+                 "partner_pos":(state.partner_x,state.partner_y,state.partner_z),
+                 "partner_vel":(state.partner_vel_x,state.partner_vel_y,state.partner_vel_z),
++                # evil-vs-neuro-64 additions (2026-08-12)
++                # coins are PER-SYSTEM (per-role pool): protagonist and antagonist pools are separate,
++                # never merged. Each agent's "coins" belongs to that role only.
++                "coins":state.numCoins,
++                "action":state.action,
++                "level":{"levelNum":state.levelNum,"areaIndex":state.areaIndex,"actNum":state.actNum},
++                "enemies":[
++                    {
++                        "pos":(state.enemyX[k],state.enemyY[k],state.enemyZ[k]),
++                        "behavior":hex(state.enemyBehavior[k]),
++                        "interactType":state.enemyInteractType[k],
++                    }
++                    for k in range(state.enemyCount)
++                ],
+             }
+             self.infos.append(my_info)
+ 
+diff --git a/env/src/pc/gfx/gfx_pc.h b/env/src/pc/gfx/gfx_pc.h
+index 884270f..5e8c5ab 100644
+--- a/env/src/pc/gfx/gfx_pc.h
++++ b/env/src/pc/gfx/gfx_pc.h
+@@ -31,6 +31,7 @@ void gfx_end_frame(void);
+ void gfx_precache_textures(void);
+ void gfx_shutdown(void);
+ void gfx_pc_precomp_shader(uint32_t rgb1, uint32_t alpha1, uint32_t rgb2, uint32_t alpha2, uint32_t flags);
++#define ENEMY_TRACK_COUNT 8
+ 
+ struct gameStateStruct {
+     unsigned char* pixels;
+@@ -56,6 +57,19 @@ struct gameStateStruct {
+     float partner_vel_x;
+     float partner_vel_y;
+     float partner_vel_z;
++
++    // evil-vs-neuro-64 additions (2026-08-12)
++    int numCoins;               // this system's coin count (per-role pools, never merged)
++    unsigned int action;        // gMarioStates[i].action (MarioAction enum)
++    short levelNum;             // gCurrLevelNum
++    short areaIndex;            // gCurrAreaIndex
++    short actNum;               // gCurrActNum
++    int enemyCount;             // number of nearest hostile objects found (<= ENEMY_TRACK_COUNT)
++    float enemyX[ENEMY_TRACK_COUNT];
++    float enemyY[ENEMY_TRACK_COUNT];
++    float enemyZ[ENEMY_TRACK_COUNT];
++    uintptr_t enemyBehavior[ENEMY_TRACK_COUNT];   // behavior script address (classify in Python)
++    unsigned int enemyInteractType[ENEMY_TRACK_COUNT];
+ };
+ 
+ struct gameStateStruct* gfx_get_pixels(void);
+diff --git a/env/src/pc/pc_main.c b/env/src/pc/pc_main.c
+index 58330c8..4fcc073 100644
+--- a/env/src/pc/pc_main.c
++++ b/env/src/pc/pc_main.c
+@@ -66,6 +66,9 @@
+ 
+ 
+ #include "game/object_list_processor.h"
++#include "game/area.h"
++#include "game/interaction.h"
++#include "object_constants.h"
+ #include "buffers/framebuffers.h"
+ 
+ #include "engine/math_util.h"
+@@ -461,6 +464,57 @@ void reset(void){
+     }
+ }
+ 
++// Hostile objects = anything that can damage or stomp-kill-capable Mario.
++// Classification is by the object's interaction type (set from its hitbox at spawn).
++#define HOSTILE_INTERACT (INTERACT_DAMAGE | INTERACT_KOOPA | INTERACT_KOOPA_SHELL | INTERACT_BULLY | INTERACT_FLAME | INTERACT_MR_BLIZZARD | INTERACT_BOUNCE_TOP | INTERACT_BOUNCE_TOP2 | INTERACT_UNKNOWN_08)
++
++static void fill_nearest_enemies(struct gameStateStruct *state, struct MarioState *m) {
++    struct ObjectNode *node;
++    const float px = m->pos[0];
++    const float py = m->pos[1];
++    const float pz = m->pos[2];
++    float bestDist[ENEMY_TRACK_COUNT];
++    int count = 0;
++
++    for (int i = 0; i < ENEMY_TRACK_COUNT; i++) { bestDist[i] = 1e30f; }
++
++    for (int l = 0; l < NUM_OBJ_LISTS; l++) {
++        struct ObjectNode *list = &gObjectListArray[l];
++        node = list->next;
++        while (node != list) {
++            struct Object *o = (struct Object *) node;
++            node = node->next;
++
++            if (o == gMarioObject || o == gMarioObjects[m->playerIndex]) { continue; }
++            if (!(o->activeFlags & ACTIVE_FLAG_ACTIVE)) { continue; }
++            if (o->header.gfx.activeAreaIndex != gCurrAreaIndex) { continue; }
++            if (!(o->oInteractType & HOSTILE_INTERACT)) { continue; }
++
++            float dx = o->oPosX - px;
++            float dy = o->oPosY - py;
++            float dz = o->oPosZ - pz;
++            float dist = dx*dx + dy*dy + dz*dz;
++
++            int slot = count;
++            if (count < ENEMY_TRACK_COUNT) { count++; }
++            else {
++                // replace the farthest so far
++                int farthest = 0;
++                for (int k = 1; k < ENEMY_TRACK_COUNT; k++) { if (bestDist[k] > bestDist[farthest]) { farthest = k; } }
++                if (dist >= bestDist[farthest]) { continue; }
++                slot = farthest;
++            }
++            bestDist[slot] = dist;
++            state->enemyX[slot] = o->oPosX;
++            state->enemyY[slot] = o->oPosY;
++            state->enemyZ[slot] = o->oPosZ;
++            state->enemyBehavior[slot] = (uintptr_t) o->behavior;
++            state->enemyInteractType[slot] = o->oInteractType;
++        }
++    }
++    state->enemyCount = count;
++}
++
+ struct gameStateStruct** step_pixels(struct inputStruct* inputs, int n_steps){
+     // PHYSICS LOOP (for frame skipping)
+     for(int i = 0; i<n_steps; i++){
+@@ -515,6 +569,14 @@ struct gameStateStruct** step_pixels(struct inputStruct* inputs, int n_steps){
+         gGameStateStructs[i]->partner_vel_y = partnerVelocities[i][1];
+         gGameStateStructs[i]->partner_vel_z = partnerVelocities[i][2];
+ 
++        gGameStateStructs[i]->numCoins = gMarioStates[i].numCoins;
++        gGameStateStructs[i]->action = gMarioStates[i].action;
++        gGameStateStructs[i]->levelNum = gCurrLevelNum;
++        gGameStateStructs[i]->areaIndex = gCurrAreaIndex;
++        gGameStateStructs[i]->actNum = gCurrActNum;
++
++        fill_nearest_enemies(gGameStateStructs[i], &gMarioStates[i]);
++
+         gGameStateStructs[i]->deathNotice = gSmluaDeathNotices[i];
+         gSmluaDeathNotices[i] = 0;
+ 
