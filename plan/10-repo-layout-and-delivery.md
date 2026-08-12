@@ -52,12 +52,19 @@ WSL mirror: engine at `~/sm64` (was `~/sm64-AI`), venv at `~/sm64/.venv` (recrea
 - [ ] Repo hosting: **local git only for now** (no remote). Adding GitHub later (private→public) is trivial — nothing depends on it today. Default assumed.
 - [ ] `decomp-archive`: **kept as reference** (non-destructive default). Safe to delete later — the engine contains the same behavior C source; we do not do match-decomp or ROM builds.
 
-## Next steps after this plan
+## Next steps after this plan — DONE 2026-08-12
 
-1. Renames: `sm64-AI`→`sm64` (Win+WSL), `evil-vs-neuro-64`(decomp)→`decomp-archive`, recreate WSL venv at `~/sm64/.venv`.
-2. Create project repo `C:\evil_vs_neuro_64\evil-vs-neuro-64`; move `plan/` + notes in.
-3. Capture `patches/01-game-state-struct.patch` + `engine-commit.txt` from the engine.
-4. Add `.gitignore` (ROM/sm64/neuro-sdk/decomp-archive/tmp excluded), `README.md`, `LICENSE`, `scripts/build.sh`.
-5. Update path references in docs (`sm64-AI` → `sm64`).
-6. Initial commit in project repo.
-7. Resume Phase 0 spike work inside the repo's module dirs.
+1. ~~Renames~~ `sm64-AI`→`sm64` (Win+WSL), `evil-vs-neuro-64`(decomp)→`decomp-archive`, WSL venv recreated at `~/sm64/.venv` (old venv's pip shebang survived folder moves — delete + recreate, don't overlay).
+2. ~~Create project repo~~ `C:\evil_vs_neuro_64\evil-vs-neuro-64` (`git init -b main`, root commit `35ee087`); `plan/` + notes + `dev/` moved in.
+3. ~~Capture patches~~ `patches/01-game-state-struct.patch` (3 files) + `engine-commit.txt` = `fa88c37234af93372d454e7b2b28045931a727a2`.
+4. ~~Scaffolding~~ `.gitignore`, `.gitattributes` (LF for *.patch/*.sh/*.py), `README.md`, `LICENSE` (placeholder — license TBD), `scripts/build.sh` (verified: detects applied patches, builds clean).
+5. ~~Path references~~ docs updated `sm64-AI` → `sm64`.
+6. ~~Initial commit~~ done.
+7. Resume Phase 0 spike work inside the repo's module dirs (recorder next, per plan 07).
+
+## Repo hygiene (rules)
+
+- Engine (`sm64/`): working tree stays dirty by design (patches applied); **never `git add`/commit/push** in it.
+- After editing engine files, regenerate the patch: `cd ~/sm64 && git diff -- <files> > /mnt/c/evil_vs_neuro_64/evil-vs-neuro-64/patches/<name>.patch`.
+- New patches must also be mirrored in the repo's `patches/` before committing.
+- ROM/engine/SDK/decomp-archive never enter this repo.
