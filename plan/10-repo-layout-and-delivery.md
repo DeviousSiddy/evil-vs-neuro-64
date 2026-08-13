@@ -68,3 +68,13 @@ WSL mirror: engine at `~/sm64` (was `~/sm64-AI`), venv at `~/sm64/.venv` (recrea
 - After editing engine files, regenerate the patch: `cd ~/sm64 && git diff -- <files> > /mnt/c/evil_vs_neuro_64/evil-vs-neuro-64/patches/<name>.patch`.
 - New patches must also be mirrored in the repo's `patches/` before committing.
 - ROM/engine/SDK/decomp-archive never enter this repo.
+
+## Git workflow (lightweight, trunk-based — NOT GitFlow)
+
+- **`main` is always-shippable.** Solo pace → commit directly to `main` in small atomic commits (plan docs in one commit, code+its patch in another).
+- **Topic branches** only for parallel/risky work (e.g. bridge + recorder at once, big refactors). Short-lived, merged straight back to `main`. No develop/release/hotfix ceremony.
+- **Commit style:** short summary line + body (see existing history: `plan/10: …`, `add recorder spike`).
+- **Milestone tags** at Phase 0 checkpoints (e.g. `phase0-spike0`, `phase0-recorder`).
+- **Engine edit rule:** engine is never committed — every engine change ships as a patch file in this repo.
+- **"Just in case" = backup, not branches.** The recovery story is: repo lives in ≥2 places (remote below), and the engine is reproducible via `scripts/build.sh` (re-clone → apply patches → build). Everything we lose can be rebuilt from this repo + the pinned `engine-commit.txt`.
+- **Remote (decision pending):** options — GitHub private repo, bare repo on TheBarracks (LAN, restic-backed), or both. Until decided, `main` is local-only.
