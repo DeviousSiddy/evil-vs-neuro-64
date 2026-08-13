@@ -49,8 +49,9 @@ WSL mirror: engine at `~/sm64` (was `~/sm64-AI`), venv at `~/sm64/.venv` (recrea
 
 ## Open questions / assumed defaults (reversible)
 
-- [ ] Repo hosting: **local git only for now** (no remote). Adding GitHub later (private→public) is trivial — nothing depends on it today. Default assumed.
-- [ ] `decomp-archive`: **kept as reference** (non-destructive default). Safe to delete later — the engine contains the same behavior C source; we do not do match-decomp or ROM builds.
+- [ ] Repo hosting: **DECIDED — public GitHub** (`DeviousSiddy/evil-vs-neuro-64`), pushed 2026-08-12. Decomp fork renamed to `sm64-decomp` to free the name.
+- [ ] License for our code: still placeholder — pick one (MIT/BSD/Apache) before real release.
+- [x] `decomp-archive`: kept as reference (non-destructive default); its public home is now `DeviousSiddy/sm64-decomp`. Safe to delete locally later — the engine contains the same behavior C source.
 
 ## Next steps after this plan — DONE 2026-08-12
 
@@ -77,4 +78,6 @@ WSL mirror: engine at `~/sm64` (was `~/sm64-AI`), venv at `~/sm64/.venv` (recrea
 - **Milestone tags** at Phase 0 checkpoints (e.g. `phase0-spike0`, `phase0-recorder`).
 - **Engine edit rule:** engine is never committed — every engine change ships as a patch file in this repo.
 - **"Just in case" = backup, not branches.** The recovery story is: repo lives in ≥2 places (remote below), and the engine is reproducible via `scripts/build.sh` (re-clone → apply patches → build). Everything we lose can be rebuilt from this repo + the pinned `engine-commit.txt`.
-- **Remote (decision pending):** options — GitHub private repo, bare repo on TheBarracks (LAN, restic-backed), or both. Until decided, `main` is local-only.
+- **Remote — DECIDED 2026-08-12: public GitHub** (`DeviousSiddy/evil-vs-neuro-64`, branch `main`). The public decomp fork was renamed `evil-vs-neuro-64` → `sm64-decomp` (GitHub auto-redirects old links) to free the name; local `decomp-archive` remote updated to match. Push via `git push` after commits.
+- **Public-repo exposure (read before pushing scrubbed content):** the repo is world-readable. Currently it contains rig/TheBarracks details (HW specs, `192.168.100.60`, LAN notes), local paths (`C:\evil_vs_neuro_64`, `~/sm64`), and the ROM filename. Nothing illegal, but scrub before public push if those details bother you.
+- **License: still TBD** — public repo with a placeholder LICENSE defaults to all-rights-reserved. Pick a real license for our code (MIT/BSD/Apache) when ready.
