@@ -1,6 +1,6 @@
 # Plan 07 — Phase 0: Preparation & Baseline (game, data capture, debug/log, context flow)
 
-**Status: IN PROGRESS — Spike 0 PASSED 2026-08-12 (base built + smoke + determinism verified on Gumbo64/sm64-AI). Deliverables 1 (partial) + 3 (schema) are the active work.**
+**Status: IN PROGRESS — Spike 0 PASSED 2026-08-12 (base built + smoke + determinism verified on Gumbo64/sm64-AI). Deliverable 3 (schema + SQLite logger) and Deliverable 4 (recorder + intent workflow) both have working slices — see build order below.**
 
 ## Purpose
 
@@ -36,15 +36,15 @@ The canonical state serializer, built once and consumed by three things (V1 brid
 - [ ] Define the **canonical state schema** (per-frame): player (pos/vel/action/health/coins), environment (surfaces, nearby enemies/objects), context (objective, camera). Version the schema.
 - [x] **Field set (Spike 0):** starting from sm64-AI's `GAME_STATE_STRUCT` (pixels, pos/vel, health, heightAboveGround, deathNotice, partner), extended with **coins, nearest enemies, Mario action, level/area/act** — all read from engine structs (`gMarioState`, `gObjectLists`, `gCurrLevelNum/gCurrAreaIndex/gCurrActNum`). **VERIFIED 2026-08-12** in Bob-omb Battlefield (nearest-hostile list correct: goombas `INTERACT_BOUNCE_TOP`, koopa `INTERACT_KOOPA`). Still to add: camera, telemetry events.
 - [x] **Roles decision (user, 2026-08-12):** the two playable systems are the **protagonist** and the **antagonist** roles, and their **coin economies are separate** (per-role coin pool, never merged into one global counter). Each system owns its MarioState, so per-player `numCoins` enforces the split at the source.
-- [ ] Implement as a single C-side module + a thin serializer; same code path feeds state text (bridge), telemetry (sims), and DB rows.
-- [ ] Export contract: JSON (for the bridge/Neuro) and compact binary/columnar (for the DB) from one source.
+- [x] **Implement as a single C-side module + a thin serializer; same code path feeds state text (bridge), telemetry (sims), and DB rows.** The C-side struct lives in `src/pc/gfx/gfx_pc.h`; the single serializer is `make_infos` in `sm64_env.py` (canonical per-agent dict), which our `modules/recorder` writes straight to DB rows.
+- [ ] Export contract: JSON (for the bridge/Neuro) and compact binary/columnar (for the DB) from one source. — JSON done (DB rows); **columnar/parquet export is a later Milestone (plan 05 M1+)**.
 
 ## Deliverable 4 — Recorder & capture workflow (Phase 1 of Plan 05)
 
-- [ ] Demo-recorder backbone (`enhancements/record_demo.patch`) wired so a session logs: input stream + per-frame state + environment.
-- [ ] **Intent-tag workflow:** write intent (`jump_on(goomba_1)`) → record → classify/confirm → store as segment in SQLite.
-- [ ] **Condition fingerprinting** computed per segment start (relative position/distance, action state, target type/state, locality) so cells can be matched later.
-- [ ] **Ollama-assisted labeling** hook (optional, confirmed-by-human): propose label from raw recording.
+- [x] **Demo-recorder backbone wired so a session logs input stream + per-frame state + environment.** `modules/recorder` (this repo) wraps `SM64_ENV`: every `step()` writes raw controller (stickX/stickY/A/B/Z) + action-book index + canonical state to SQLite (`~/sm64/data/gameplay.db`, schema v1). VERIFIED 2026-08-12: `./scripts/record.sh --intent ... --frames N --success 0/1` records, classifies, and stores a segment. Captures per **env-step** (FRAME_SKIP=4 game frames); true per-game-frame input is the C-side demo-recorder upgrade path.
+- [x] **Intent-tag workflow:** write intent (`jump_on(goomba_1)`) → record → classify/confirm → store as segment in SQLite. CLI: `--intent --success --notes`. Live human play capture (input injection) not yet wired.
+- [x] **Condition fingerprinting computed per segment start** (relative distance to nearest enemy, Mario action/health/pos, level, enemy count) so cells match later. VERIFIED 2026-08-12: same seed → same cell across processes (cells reproducible). **Note:** raw `behavior` addresses are ASLR-relative and differ across processes, so they are excluded from the fingerprint — `interactType` is the semantic classifier; absolute behavior addresses stay in the frame state for offline analysis.
+- [ ] **Ollama-assisted labeling hook** (optional, confirmed-by-human): propose label from raw recording.
 
 ## Deliverable 5 — Debug + log flow
 
@@ -75,9 +75,9 @@ Store history             ──┘    (facts + templates + optional LLM polish)
 ## Suggested Phase 0 build order
 
 1. ~~Game build + run + headless mode (Deliverable 1)~~ — **DONE** (Spike 0, 2026-08-12): sm64-AI base built in WSL2, smoke-tested, determinism verified.
-2. **State extractor/schema + logger to SQLite (Deliverable 3) — ACTIVE:** extend `GAME_STATE_STRUCT` (coins / nearest enemies / Mario action / level / area / act), mirror in Python, smoke test.
-3. Determinism check + human baseline runs (Deliverables 1→2).
-4. Recorder + intent workflow (Deliverable 4).
+2. **State extractor/schema + logger to SQLite (Deliverable 3) — DONE (slice):** `GAME_STATE_STRUCT` + Python mirror extended (coins / nearest enemies / Mario action / level / area / act), canonical serializer (`make_infos`) → SQLite via `modules/recorder`. `./scripts/record.sh --intent "move_to(star)" --frames 20 --success 1` stores a segment end-to-end (verified 2026-08-12).
+3. Determinism check + human baseline runs (Deliverables 1→2) — **determinism DONE; baseline runs pending** (needs live input capture).
+4. **Recorder + intent workflow (Deliverable 4) — DONE (slice, scripted):** intent → record → classify → SQLite proven. Live/manual play, C-side per-game-frame recorder, Ollama-assist pending.
 5. Log/event/debug flow (Deliverable 5) — rides on 2–4.
 6. Context generator + sample contexts (Deliverable 6).
 

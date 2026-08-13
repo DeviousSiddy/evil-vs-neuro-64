@@ -31,6 +31,16 @@ cd ~/sm64/env && xvfb-run -a -s '-screen 0 640x480x24' python <script>
 
 See `plan/09` for build/smoke/determinism details and `ai-notes.md` for pitfalls.
 
+## Record intent-tagged gameplay (Phase 0, plan 07)
+
+```bash
+# scripted segment → ~/sm64/data/gameplay.db (SQLite)
+cd ~/evil_vs_neuro_64/evil-vs-neuro-64   # this repo (WSL path /mnt/c/evil_vs_neuro_64/evil-vs-neuro-64)
+bash scripts/record.sh --intent "jump_on(goomba_1)" --frames 120 --actions "0,1" --success 1 --notes "first pass"
+```
+
+Logs raw controller input + per-frame state + environment-condition fingerprint per segment. See `modules/recorder/` and `plan/07`.
+
 ## License
 
 Only the original code in this repo is ours. Engine = GPL-2.0 (sm64ex-coop) + "all rights reserved" upstream changes (Gumbo64/sm64-AI); ROM is Nintendo's. **This project does not redistribute the engine or the ROM.**
