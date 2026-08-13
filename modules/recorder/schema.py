@@ -4,7 +4,22 @@ Versioned; bump SCHEMA_VERSION on any breaking change and add a migration
 in db.py before applying new DDL.
 """
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+
+EVENTS_DDL = """
+CREATE TABLE IF NOT EXISTS events (
+    event_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT,
+    segment_id TEXT,
+    agent      TEXT,
+    game_frame INTEGER,
+    event_type TEXT NOT NULL,
+    payload    TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_events_session ON events(session_id, event_type);
+CREATE INDEX IF NOT EXISTS idx_events_segment ON events(segment_id);
+"""
 
 DDL = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -54,4 +69,4 @@ CREATE TABLE IF NOT EXISTS condition_cells (
     first_seen_at TEXT NOT NULL,
     segment_count INTEGER NOT NULL DEFAULT 0
 );
-"""
+""" + EVENTS_DDL

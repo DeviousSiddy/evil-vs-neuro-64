@@ -48,11 +48,11 @@ The canonical state serializer, built once and consumed by three things (V1 brid
 
 ## Deliverable 5 — Debug + log flow
 
-- [ ] **Structured logging:** levels, JSON-lines, session/run correlation IDs, file + console sinks, rotation.
-- [ ] **Telemetry events** (first version): damage taken/dealt, spawns, deaths, segment boundaries, intent issued, KPI scored — written to the DB as an event stream.
-- [ ] **Replayability:** input stream + state logs so any session can be deterministically replayed (bugs = reproducible).
-- [ ] **Failure capture:** on crash/hang, dump last N frames of state+input for diagnosis.
-- [ ] **Debug overlays (dev-only):** positions, active states, modifier list (V1 later), and a live preview of what the context text will be.
+- [x] **Structured logging:** `modules/log.py` — JSON-lines to a rotating file (`~/sm64/data/logs/<session>.jsonl`, RotatingFileHandler 10MB×5) + console (stderr); every record carries `session_id` and callers add `segment_id`/`agent`/`game_frame`/`event_type`. VERIFIED 2026-08-12.
+- [x] **Telemetry events (first version):** `events` table (schema v2, auto-migrated). Deltas derived from the state stream: `damage_taken`, `coin_gained`, `death`, `spawn` (unit-tested); `segment_start`/`segment_end`/`intent_issued` emitted by the recorder; `kpi_scored` reserved for the plan 05 grader. **`damage_dealt` deferred** — no enemy-health source yet.
+- [x] **Replayability:** `scripts/replay_segment.py` + `replay.sh` feed the stored raw input stream into a fresh engine process and compare state against the recording. VERIFIED 2026-08-12: 20-frame segment replays **bit-identical** (`max_pos_dev=0`, health/coins match). Any divergence = a reproducible bug.
+- [x] **Failure capture (crash):** recorder keeps a ring of the last N steps (default 300); on exception the partial segment is preserved unclassified + the ring is dumped to `~/sm64/data/crash/<session>.last.jsonl`. VERIFIED via forced mid-loop crash. **Hang detection deferred** (needs a watchdog/supervisor wrapper).
+- [x] **Debug overlays (dev-only):** `dev/debug_overlay.py` replays a recorded segment from the DB as ASCII (positions/action/health/coins/nearest enemy + a context-preview line standing in for D6). Live overlay while playing deferred until live input capture exists.
 
 ## Deliverable 6 — Context flow (decision-support for the twins)
 
@@ -78,7 +78,7 @@ Store history             ──┘    (facts + templates + optional LLM polish)
 2. **State extractor/schema + logger to SQLite (Deliverable 3) — DONE (slice):** `GAME_STATE_STRUCT` + Python mirror extended (coins / nearest enemies / Mario action / level / area / act), canonical serializer (`make_infos`) → SQLite via `modules/recorder`. `./scripts/record.sh --intent "move_to(star)" --frames 20 --success 1` stores a segment end-to-end (verified 2026-08-12).
 3. Determinism check + human baseline runs (Deliverables 1→2) — **determinism DONE; baseline runs pending** (needs live input capture).
 4. **Recorder + intent workflow (Deliverable 4) — DONE (slice, scripted):** intent → record → classify → SQLite proven. Live/manual play, C-side per-game-frame recorder, Ollama-assist pending.
-5. Log/event/debug flow (Deliverable 5) — rides on 2–4.
+5. **Log/event/debug flow (Deliverable 5) — DONE (slice):** structured logging, telemetry event stream, bit-identical replay, crash capture, DB-replay overlay all verified 2026-08-12. Deferred: `damage_dealt` (no enemy-health source), hang detection (watchdog), live overlay (needs live input capture).
 6. Context generator + sample contexts (Deliverable 6).
 
 ## Spike 0 results (2026-08-12) — full detail in `plan/09`

@@ -20,8 +20,10 @@ ENGINE_DIR = os.environ.get("SM64_ENV_DIR", "/home/devioussiddy/sm64/env")
 sys.path.insert(0, ENGINE_DIR)
 
 from recorder import GameplayDB, Recorder
+from log import setup_logging
 
 DEFAULT_DB = str(Path.home() / "sm64" / "data" / "gameplay.db")
+DEFAULT_LOG_DIR = str(Path.home() / "sm64" / "data" / "logs")
 
 
 def read_engine_commit():
@@ -40,6 +42,7 @@ def main():
     ap.add_argument("--success", type=int, choices=[0, 1], default=None, help="classify intent result")
     ap.add_argument("--notes", default=None, help="classify/label notes")
     ap.add_argument("--db", default=DEFAULT_DB, help="SQLite path")
+    ap.add_argument("--log-dir", default=DEFAULT_LOG_DIR, help="JSON-lines log directory")
     ap.add_argument("--frame-skip", type=int, default=4)
     ap.add_argument("--img", type=int, default=128)
     args = ap.parse_args()
@@ -60,6 +63,8 @@ def main():
         "seed": args.seed,
     }
     session_id = db.create_session(engine_commit=engine_commit, env_setup=env_setup, note="cli record")
+    log = setup_logging(args.log_dir, session_id)
+    log.info("session_start", extra={"session_id": session_id, "engine_commit": engine_commit})
 
     import sm64_env
 
@@ -73,16 +78,27 @@ def main():
     env.reset(seed=args.seed, random_moves=0)
     agent = env.agents[0]
 
-    rec = Recorder(env, db, session_id, agent)
-    seg_id = rec.begin_segment(intent=args.intent)
-    print(f"segment {seg_id} | intent={args.intent!r} | session {session_id}")
-    print(f"engine {engine_commit} | cell {db.get_segment(seg_id)['condition_cell_id'][:12]}...")
+    rec = Recorder(env, db, session_id, agent, logger=log)
+    try:
+        seg_id = rec.begin_segment(intent=args.intent)
+        print(f"segment {seg_id} | intent={args.intent!r} | session {session_id}")
+        print(f"engine {engine_commit} | cell {db.get_segment(seg_id)['condition_cell_id'][:12]}...")
 
-    for i in range(args.frames):
-        a = action_cycle[i % len(action_cycle)]
-        rec.step({agent: a})
+        for i in range(args.frames):
+            a = action_cycle[i % len(action_cycle)]
+            rec.step({agent: a})
 
-    done = rec.end_segment(success=args.success, notes=args.notes)
+        done = rec.end_segment(success=args.success, notes=args.notes)
+    except BaseException as exc:
+        dump = rec.failure_dump(notes=f"crash:{type(exc).__name__}")
+        log.error(
+            "failure_capture",
+            extra={"session_id": session_id, "segment_id": rec.segment_id, "dump": dump, "msg": str(exc)},
+        )
+        print(f"FAILED: {type(exc).__name__}: {exc}")
+        print(f"last-frames dumped to {dump}")
+        db.close()
+        raise
     seg = db.get_segment(done)
     print(f"done  segment={done} frames={seg['frame_count']} game_frames={seg['start_game_frame']}..{seg['end_game_frame']}")
     print(f"      success={seg['intent_success']} cell={seg['condition_cell_id']}")

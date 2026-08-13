@@ -41,6 +41,13 @@ bash scripts/record.sh --intent "jump_on(goomba_1)" --frames 120 --actions "0,1"
 
 Logs raw controller input + per-frame state + environment-condition fingerprint per segment. See `modules/recorder/` and `plan/07`.
 
+```bash
+# deterministic replay + verify of a recorded segment (bit-identical check)
+bash scripts/replay.sh --segment <id>
+```
+
+Every session also writes JSON-lines logs (`~/sm64/data/logs/`), a telemetry event stream in the DB, a last-N-frames crash dump on failure (`~/sm64/data/crash/`), and can be viewed as text via `dev/debug_overlay.py --segment <id>`.
+
 ## License
 
 Only the original code in this repo is ours. Engine = GPL-2.0 (sm64ex-coop) + "all rights reserved" upstream changes (Gumbo64/sm64-AI); ROM is Nintendo's. **This project does not redistribute the engine or the ROM.**

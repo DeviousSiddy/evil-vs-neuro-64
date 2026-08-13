@@ -27,10 +27,21 @@ class GameplayDB:
                 (schema.SCHEMA_VERSION,),
             )
             self.conn.commit()
-        elif int(row["value"]) != schema.SCHEMA_VERSION:
+        elif int(row["value"]) < schema.SCHEMA_VERSION:
+            self._migrate(int(row["value"]))
+        elif int(row["value"]) > schema.SCHEMA_VERSION:
             raise RuntimeError(
-                f"DB schema v{row['value']} != code v{schema.SCHEMA_VERSION}; migrate first"
+                f"DB schema v{row['value']} newer than code v{schema.SCHEMA_VERSION}"
             )
+
+    def _migrate(self, from_version):
+        if from_version == 1:
+            self.conn.executescript(schema.EVENTS_DDL)
+        self.conn.execute(
+            "UPDATE meta SET value=? WHERE key='schema_version'",
+            (schema.SCHEMA_VERSION,),
+        )
+        self.conn.commit()
 
     def close(self):
         self.conn.commit()
@@ -97,6 +108,37 @@ class GameplayDB:
         return self.conn.execute(
             "SELECT * FROM segments WHERE segment_id = ?", (segment_id,)
         ).fetchone()
+
+    def get_session(self, session_id):
+        return self.conn.execute(
+            "SELECT * FROM sessions WHERE session_id = ?", (session_id,)
+        ).fetchone()
+
+    def read_segment_frames(self, segment_id):
+        return self.conn.execute(
+            "SELECT * FROM frames WHERE segment_id = ? ORDER BY frame_idx", (segment_id,)
+        ).fetchall()
+
+    def write_event(self, session_id, segment_id, agent, game_frame, event_type, payload):
+        self.conn.execute(
+            "INSERT INTO events(session_id, segment_id, agent, game_frame, event_type, payload, created_at) "
+            "VALUES(?, ?, ?, ?, ?, ?, ?)",
+            (session_id, segment_id, agent, game_frame, event_type, json.dumps(payload), utcnow()),
+        )
+        self.conn.commit()
+
+    def get_events(self, segment_id=None, event_type=None, limit=1000):
+        sql = "SELECT * FROM events WHERE 1=1"
+        params = []
+        if segment_id is not None:
+            sql += " AND segment_id = ?"
+            params.append(segment_id)
+        if event_type is not None:
+            sql += " AND event_type = ?"
+            params.append(event_type)
+        sql += " ORDER BY event_id LIMIT ?"
+        params.append(limit)
+        return self.conn.execute(sql, params).fetchall()
 
     def count_segments(self):
         return self.conn.execute("SELECT COUNT(*) AS n FROM segments").fetchone()["n"]
