@@ -17,6 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "modules"))
 
 from recorder import GameplayDB
+from context.generator import label_interact, action_name
 
 DEFAULT_DB = str(Path.home() / "sm64" / "data" / "gameplay.db")
 
@@ -49,11 +50,11 @@ def nearest_enemy(state):
 
 
 def context_preview(state, best, dist):
-    threat = "stompable" if best and best["interactType"] == 1 else "none"
+    threat = label_interact(best["interactType"]) if best else "none"
     pos = state["pos"]
     return (
         f"CONTEXT mario@{pos[0]:.0f},{pos[1]:.0f},{pos[2]:.0f} "
-        f"hp={state['health']} coins={state['coins']} act={hex(state['action'])} "
+        f"hp={state['health']} coins={state['coins']} act={action_name(state['action'])} "
         f"threat={threat} nearest={dist:.1f}m modifiers=[]"
     )
 
@@ -79,11 +80,11 @@ def main():
         raw = json.loads(f["input"])
         state = json.loads(f["state"])
         best, dist = nearest_enemy(state)
-        en = "nearest enemy dist=%.1f type=%d" % (dist, best["interactType"]) if best else "no enemies"
+        en = "nearest enemy dist=%.1f %s" % (dist, label_interact(best["interactType"])) if best else "no enemies"
         print(
             f"frame {f['frame_idx']:>4} gf {f['game_frame']:>4} [{input_label(raw):>10}] "
             f"pos=({state['pos'][0]:.1f},{state['pos'][1]:.1f},{state['pos'][2]:.1f}) "
-            f"hp{state['health']} c{state['coins']} {hex(state['action'])} | {en}"
+            f"hp{state['health']} c{state['coins']} {action_name(state['action'])} | {en}"
         )
         print("  " + context_preview(state, best, dist))
 

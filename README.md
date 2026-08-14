@@ -48,6 +48,15 @@ bash scripts/replay.sh --segment <id>
 
 Every session also writes JSON-lines logs (`~/sm64/data/logs/`), a telemetry event stream in the DB, a last-N-frames crash dump on failure (`~/sm64/data/crash/`), and can be viewed as text via `dev/debug_overlay.py --segment <id>`.
 
+## Context for the twins (plan 07 D6)
+
+```bash
+# render decision context from a recorded segment: facts + per-cell history + recommendation
+python scripts/context_demo.py --segment <id> --role hero    # hero or enemy
+```
+
+Rules-based facts (mario, threats, objective, actions, economy) + success history per condition cell; Ollama polish is the grounded upgrade path. See `modules/context/` and `plan/07`.
+
 ## License
 
 Only the original code in this repo is ours. Engine = GPL-2.0 (sm64ex-coop) + "all rights reserved" upstream changes (Gumbo64/sm64-AI); ROM is Nintendo's. **This project does not redistribute the engine or the ROM.**

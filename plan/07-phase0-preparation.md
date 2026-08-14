@@ -1,6 +1,6 @@
 # Plan 07 — Phase 0: Preparation & Baseline (game, data capture, debug/log, context flow)
 
-**Status: IN PROGRESS — Spike 0 PASSED 2026-08-12 (base built + smoke + determinism verified on Gumbo64/sm64-AI). Deliverable 3 (schema + SQLite logger) and Deliverable 4 (recorder + intent workflow) both have working slices — see build order below.**
+**Status: IN PROGRESS — Spike 0 PASSED 2026-08-12 (base built + smoke + determinism verified on Gumbo64/sm64-AI). Deliverables 3–6 all have working slices (schema+logger, recorder+intent workflow, log/event/debug flow, context generator) — see build order below.**
 
 ## Purpose
 
@@ -72,6 +72,12 @@ Store history             ──┘    (facts + templates + optional LLM polish)
 - **Generator:** rules-based templating first (deterministic, cheap); **Ollama-assisted polish** is the upgrade path, still grounded on the facts — never let the LLM invent numbers.
 - **Deliverable at Phase 0:** generator + templates produce *sample* context from recorded baseline + store data, reviewed against the real game state for accuracy.
 
+**STATUS (2026-08-12): DONE (slice).** `modules/context/` — `build_facts(state)` (mario hp/coins/pos/action/grounded, level, nearest threats with semantic interact labels, available intent vocabulary, per-role economy note), `query_history(db, cell)` (per-intent success stats for the current condition cell), `render(facts, history, role)` (hero shows a history-backed RECOMMEND line; enemy shows the economy note). Action names + interact labels come from engine headers (`include/sm64.h`, `src/game/interaction.h`). `polish()` is the grounded Ollama hook — Phase 0 delivers rules-based text unchanged. `scripts/context_demo.py` renders sample context from any recorded segment; `dev/test_context.py` unit-tests facts/history/render.
+
+VERIFIED on real data: cell `8b1ff31…` → `jump_on(goomba_1) 1/1`, `move_to(star) 0/2` → `RECOMMEND jump_on(goomba_1)`. Reviewed against real game state (matches overlay positions/hp/coins).
+
+Deferred: live-mode context (needs live input capture), real Ollama polish (numbers-strict grounding enforcement), intent-vocabulary registration per level (plan 05 1.1), enemy-master spend advice (V1 economy exists as placeholder).
+
 ## Suggested Phase 0 build order
 
 1. ~~Game build + run + headless mode (Deliverable 1)~~ — **DONE** (Spike 0, 2026-08-12): sm64-AI base built in WSL2, smoke-tested, determinism verified.
@@ -79,7 +85,7 @@ Store history             ──┘    (facts + templates + optional LLM polish)
 3. Determinism check + human baseline runs (Deliverables 1→2) — **determinism DONE; baseline runs pending** (needs live input capture).
 4. **Recorder + intent workflow (Deliverable 4) — DONE (slice, scripted):** intent → record → classify → SQLite proven. Live/manual play, C-side per-game-frame recorder, Ollama-assist pending.
 5. **Log/event/debug flow (Deliverable 5) — DONE (slice):** structured logging, telemetry event stream, bit-identical replay, crash capture, DB-replay overlay all verified 2026-08-12. Deferred: `damage_dealt` (no enemy-health source), hang detection (watchdog), live overlay (needs live input capture).
-6. Context generator + sample contexts (Deliverable 6).
+6. **Context generator + sample contexts (Deliverable 6) — DONE (slice):** `modules/context` facts + history-per-cell + templates; `scripts/context_demo.py` renders sample context from recorded data, reviewed against real state (verified 2026-08-12). Deferred: live mode, real Ollama polish, per-level vocab registration, enemy spend advice.
 
 ## Spike 0 results (2026-08-12) — full detail in `plan/09`
 
